@@ -1,8 +1,8 @@
 """Prediction tab for main-24h.py: acquire at several gate voltages, then classify with snn_model/model.pt.
 
 Flow (design taken from oect_app_predict.py, rebuilt without its config/features modules):
-  1. "Auto acquire": for every step the drain-current and gate DAC codes you typed are written to the
-     board (same 2 x uint16 packet as the CH1/CH2 constant boxes), VD (CH2) is recorded for the step
+  1. "Auto acquire": for every step the drain-current and gate DAC codes you typed are streamed to the
+     board exactly like "Start Loop" with constant CH1/CH2 values, VD (CH2) is recorded for the step
      length and saved to data/auto/<time>/auto <Vg>V.csv (same columns as the training files).
   2. "Start classification": the SNN classifies every segment of every step; the cards show the mean
      probability and a frame runs over them and stops on the winner.
@@ -35,13 +35,13 @@ SAVE_DIR = HERE / "data" / "auto"
 
 # ---- board protocol (as in the reference app's config.py; marked "confirm" there)  <-- confirm
 AUTO_START_CMD = b"\x02"        # command characteristic: "02: inject current" (main-24h.py)
-CURRENT_CHANNEL = 1             # which constant box / packet half sets the drain current (1 or 2)
-GATE_CHANNEL = 2                # which one sets the gate voltage (1 or 2)
+CURRENT_CHANNEL = 2             # which constant box / packet half sets the drain current (1 or 2)
+GATE_CHANNEL = 1                # which one sets the gate voltage (1 or 2)
 
 DEFAULT_VGS = ("0.4", "0.5", "0.6")   # bias of each step: this is the label the model gets, not a DAC value
 DEFAULT_DURATION_S = "15"
 DISPLAY_S = 60.0                      # seconds of VD shown while idle
-TILE_W, TILE_H = 200, 189
+TILE_W, TILE_H = 190, 180
 
 # model label (lower case, no "-") -> (picture stem in assets/, display text, bar colour)
 CLASS_INFO = {
@@ -196,30 +196,37 @@ class PredictionTab(QWidget):
         self.tiles, self.bars, self.pics = {}, {}, {}
 
     def _build_cards(self):
-        """One card per class of the loaded model (picture, name, probability bar)."""
+        """One card per class: the six reference classes always, plus any extra label the model has.
+        Classes the loaded model does not know are greyed out and skipped by the highlight."""
         mid = QFont(); mid.setPointSize(11)
-        labels = sorted(self.clf.labels, key=lambda l: CARD_ORDER.index(_key(l)) if _key(l) in CARD_ORDER else 99)
-        self.order = labels
-        for c in labels:
-            stem, text, colour = _info(c)
+        by_key = {_key(l): l for l in self.clf.labels}
+        self.label_of = by_key
+        self.order = list(CARD_ORDER) + [k for k in by_key if k not in CARD_ORDER]
+        self.active = [k for k in self.order if k in by_key]
+        self.stem = {}
+        for k in self.order:
+            stem, text, colour = _info(by_key.get(k, k))
+            self.stem[k] = stem
             card = QFrame(); card.setObjectName("tile")
             lay = QVBoxLayout(card); lay.setContentsMargins(6, 6, 6, 6)
             pic = QLabel(); pic.setAlignment(Qt.AlignCenter)
             name = QLabel(text); name.setTextFormat(Qt.RichText); name.setAlignment(Qt.AlignCenter)
             name.setWordWrap(True); name.setFont(mid)
-            bar = QProgressBar(); bar.setRange(0, 1000); bar.setFormat("–"); bar.setMaximumHeight(18)
+            bar = QProgressBar(); bar.setRange(0, 1000); bar.setMaximumHeight(18)
+            bar.setFormat("–" if k in by_key else "not in model")
             bar.setStyleSheet(f"QProgressBar::chunk {{ background-color: {colour}; }} QProgressBar {{ text-align: center; }}")
             lay.addWidget(pic); lay.addWidget(name); lay.addWidget(bar)
+            card.setEnabled(k in by_key)
             self.cards_row.addWidget(card)
-            self.tiles[c], self.bars[c], self.pics[c] = card, bar, pic
+            self.tiles[k], self.bars[k], self.pics[k] = card, bar, pic
         self.set_tile_size(TILE_W, TILE_H)
         self.highlight(None)
 
     def set_tile_size(self, w, h):
         for c, pic in self.pics.items():
-            pm = QPixmap(str(ASSETS / f"{_info(c)[0]}_pic.png"))
+            pm = QPixmap(str(ASSETS / f"{self.stem[c]}_pic.png"))
             if pm.isNull():
-                pic.setText(f"{_info(c)[0]}_pic.png"); pic.setStyleSheet("color: #999;"); pic.setMinimumSize(w, h)
+                pic.setText(f"{self.stem[c]}_pic.png"); pic.setStyleSheet("color: #999;"); pic.setMinimumSize(w, h)
             else:
                 pic.setPixmap(pm.scaled(w, h, Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
@@ -241,7 +248,7 @@ class PredictionTab(QWidget):
             self.acq_btn.setEnabled(False); self.start_btn.setEnabled(False)
             return
         self._build_cards()
-        self.title.setText("Spiking neural network (LIF), classes: " + ", ".join(_info(c)[0] for c in self.order))
+        self.title.setText("Spiking neural network (LIF), classes: " + ", ".join(_info(self.label_of[c])[0] for c in self.active))
 
     # ------------------------------------------------------------------------------ data in (called for every BLE packet)
     def add_sample(self, t: float, vd: float, vg: float, i_d: float = np.nan):
@@ -313,8 +320,6 @@ class PredictionTab(QWidget):
         except ValueError as err:
             self.progress_text.setText(str(err))
             return
-        if getattr(self.host, "loop_task", None):                 # a running waveform loop would fight the constants
-            self.host.stop_loop()
         self.steps, self.cur_code, self.duration = steps, cur, duration
         self.rec = [{"t": [], "vd_mV": [], "vg_mV": [], "id": []} for _ in steps]
         self.acq_done, self.t_origin, self.y_range, self.view = False, None, None, "acq"
@@ -327,7 +332,7 @@ class PredictionTab(QWidget):
         self.p_trace.setXRange(0, duration * len(steps), padding=0)
         self.acq_btn.setText("Stop acquisition"); self.start_btn.setEnabled(False)
         self.host.tabs.setCurrentWidget(self)
-        # same fields a user would type: constant mode on both channels
+        # same as typing constants in the CH1/CH2 boxes and pressing "Start Loop": both channels in constant mode
         self.host.ch1_enable.setChecked(False)
         self.host.ch2_enable.setChecked(False)
         self._send(self.host.ble_worker.write_cmd_data(AUTO_START_CMD))
@@ -341,10 +346,17 @@ class PredictionTab(QWidget):
             return
         vg, gate = self.steps[self.step_i]
         codes = {CURRENT_CHANNEL: self.cur_code, GATE_CHANNEL: gate}
+        # The board needs the packet streamed repeatedly (every "Interval (ms)"), not written once, so use the
+        # app's own "Start Loop" with constant values: it keeps sending (current, gate) until stop_loop().
+        self.host.stop_loop()
         self.host.ch1_value_edit.setText(str(codes[1]))
         self.host.ch2_value_edit.setText(str(codes[2]))
-        v1, v2 = (c if c >= 0 else c + 65536 for c in (codes[1], codes[2]))
-        self._send(self.host.ble_worker.write_data(v1.to_bytes(2, "big") + v2.to_bytes(2, "big")))
+        try:
+            self.host.start_loop()
+        except (ValueError, RuntimeError) as err:                 # e.g. a non-integer in the Interval / Start / Stop boxes
+            self.step_timer.stop()
+            self._finish(False, f"Could not start the stream ({err}).")
+            return
         line = pg.InfiniteLine(pos=self.disp_t[-1] if self.disp_t else 0.0, angle=90,
                                pen=pg.mkPen(PURPLE, width=1.5, style=Qt.DashLine),
                                label=f"{vg:.1f} V", labelOpts={"position": 0.95, "color": "#7E57C2"})
@@ -359,6 +371,7 @@ class PredictionTab(QWidget):
 
     def _finish(self, ok: bool, note: str = ""):
         self.step_i = None
+        self.host.stop_loop()                                     # stop streaming, like pressing "Stop Loop"
         self._draw()                                              # last samples, even if the tab was hidden meanwhile
         self.view = "frozen"
         self.acq_btn.setText("Auto acquire"); self.start_btn.setEnabled(True)
@@ -393,8 +406,8 @@ class PredictionTab(QWidget):
         self.progress.setValue(0)
         self.result.setText("")
         self.highlight(None)
-        for bar in self.bars.values():
-            bar.setValue(0); bar.setFormat("–")
+        for c in self.active:
+            self.bars[c].setValue(0); self.bars[c].setFormat("–")
 
     def start_classification(self):
         if self.clf is None:
@@ -431,8 +444,9 @@ class PredictionTab(QWidget):
 
     def spin(self, best, done):
         """Frame runs over the cards, fast then slowing, and stops on `best`; fills the progress bar."""
-        n = len(self.order)
-        path = [self.order[i % n] for i in range(2 * n + self.order.index(best) + 1)]
+        best = _key(best)
+        n = len(self.active)
+        path = [self.active[i % n] for i in range(2 * n + self.active.index(best) + 1)]
         delays = [int(60 + 340 * (k / (len(path) - 1)) ** 2.5) for k in range(len(path))]
         self.start_btn.setEnabled(False); self.acq_btn.setEnabled(False)
         self.progress_text.setText("Classifying…")
@@ -450,12 +464,12 @@ class PredictionTab(QWidget):
         step()
 
     def reveal(self, pred):
-        best = pred.best
+        best = _key(pred.best)
         self.highlight(best, final=True)
-        for c in self.order:
-            p = pred.probabilities.get(c, 0.0)
+        for c in self.active:
+            p = pred.probabilities.get(self.label_of[c], 0.0)
             self.bars[c].setValue(int(round(p * 1000))); self.bars[c].setFormat(f"{p:.0%}")
-        self.result.setText(f"{_info(best)[1]}&nbsp;&nbsp;&nbsp;{pred.probabilities[best]:.0%}")
+        self.result.setText(f"{_info(pred.best)[1]}&nbsp;&nbsp;&nbsp;{pred.probabilities[pred.best]:.0%}")
         self.progress.setValue(100)
         sp = "&nbsp;&nbsp;·&nbsp;&nbsp;"
         per = sp.join(f"{VGS_HTML} = {s.bias_V:.1f} V: {s.n_cycles} cycles → {s.n_segments} seg." if s.n_segments
@@ -515,7 +529,7 @@ class PredictionTab(QWidget):
             self.present_btn.setText("Exit full screen")
             h.showFullScreen()
             scr = QApplication.primaryScreen().size()
-            w = int(min(0.2 * scr.width(), 0.24 * scr.height()))
+            w = int(min(0.155 * scr.width(), 0.22 * scr.height()))
             self.set_tile_size(w, int(w * TILE_H / TILE_W))
         else:
             for w in self._hidden:
