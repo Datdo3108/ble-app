@@ -15,7 +15,7 @@ from PyQt5.QtWidgets import (
 from PyQt5.QtCore import QTimer, QThread, pyqtSignal, Qt
 from bleak import BleakScanner, BleakClient
 from dataclasses import dataclass
-from prediction_tab import PredictionTab
+from prediction_tab_4classes import PredictionTab
 
 @dataclass
 class ChannelConfig:

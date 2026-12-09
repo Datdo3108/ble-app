@@ -1,0 +1,9 @@
+file,label,bias_V,segment_index,predicted_label,P_PA,P_SA,P_ecoli,P_negative
+PCB_LIF_source\train-spiking\ecoli\20261209_194212\20261209_194212_ch2_ecoli_inject_0_6V.csv,ecoli,0.6,1,ecoli,0.26071328,0.037103776,0.59090763,0.11127537
+PCB_LIF_source\train-spiking\negative\20261209_211310\20261209_211310_ch2_negative_inject_0_4V.csv,negative,0.4,1,negative,0.21825647,0.0032112247,0.11002269,0.6685096
+PCB_LIF_source\train-spiking\negative\20261209_211310\20261209_211310_ch2_negative_inject_0_5V.csv,negative,0.5,1,negative,0.03746808,0.122432746,0.09815832,0.7419409
+PCB_LIF_source\train-spiking\negative\20261209_211310\20261209_211310_ch2_negative_inject_0_6V.csv,negative,0.6,2,negative,0.21703516,0.11927184,0.04899903,0.614694
+PCB_LIF_source\train-spiking\negative\20261209_212834\20261209_212834_ch2_negative_inject_0_4V.csv,negative,0.4,1,negative,0.21825647,0.0032112247,0.11002269,0.6685096
+PCB_LIF_source\train-spiking\negative\20261209_212834\20261209_212834_ch2_negative_inject_0_5V.csv,negative,0.5,3,negative,0.03746808,0.122432746,0.09815832,0.7419409
+PCB_LIF_source\train-spiking\negative\20261209_212834\20261209_212834_ch2_negative_inject_0_6V.csv,negative,0.6,0,negative,0.21703516,0.11927184,0.04899903,0.614694
+PCB_LIF_source\train-spiking\PA\20261209_194457\20261209_194457_ch2_PA_inject_0_5V.csv,PA,0.5,0,negative,0.16864052,0.10462924,0.18154503,0.54518515

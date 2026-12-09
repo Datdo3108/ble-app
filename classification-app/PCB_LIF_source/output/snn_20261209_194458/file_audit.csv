@@ -1,0 +1,16 @@
+file,label,bias_V,n_cycles,segments,duration_s,status
+PCB_LIF_source\train-spiking\ecoli\20261209_194212\20261209_194212_ch2_ecoli_inject_0_4V.csv,ecoli,0.4,0,1,14.954999999999927,included
+PCB_LIF_source\train-spiking\ecoli\20261209_194212\20261209_194212_ch2_ecoli_inject_0_5V.csv,ecoli,0.5,0,1,14.954999999999927,included
+PCB_LIF_source\train-spiking\ecoli\20261209_194212\20261209_194212_ch2_ecoli_inject_0_6V.csv,ecoli,0.6,10,2,14.95399999999995,included
+PCB_LIF_source\train-spiking\negative\20261209_193900\20261209_193900_ch2_negative_inject_0_4V.csv,negative,0.4,0,1,14.954999999999984,included
+PCB_LIF_source\train-spiking\negative\20261209_193900\20261209_193900_ch2_negative_inject_0_5V.csv,negative,0.5,0,1,14.95500000000004,included
+PCB_LIF_source\train-spiking\negative\20261209_193900\20261209_193900_ch2_negative_inject_0_6V.csv,negative,0.6,0,1,14.90500000000003,included
+PCB_LIF_source\train-spiking\PA\20261209_194113\20261209_194113_ch2_PA_inject_0_4V.csv,PA,0.4,0,1,14.954999999999927,included
+PCB_LIF_source\train-spiking\PA\20261209_194113\20261209_194113_ch2_PA_inject_0_5V.csv,PA,0.5,3,0,14.956999999999994,skipped: firing_but_fewer_than_6_cycles
+PCB_LIF_source\train-spiking\PA\20261209_194113\20261209_194113_ch2_PA_inject_0_6V.csv,PA,0.6,0,1,15.00400000000002,included
+PCB_LIF_source\train-spiking\PA\20261209_194457\20261209_194457_ch2_PA_inject_0_4V.csv,PA,0.4,0,1,14.954999999999927,included
+PCB_LIF_source\train-spiking\PA\20261209_194457\20261209_194457_ch2_PA_inject_0_5V.csv,PA,0.5,13,2,14.956000000000016,included
+PCB_LIF_source\train-spiking\PA\20261209_194457\20261209_194457_ch2_PA_inject_0_6V.csv,PA,0.6,0,1,14.95399999999995,included
+PCB_LIF_source\train-spiking\SA\20261209_194000\20261209_194000_ch2_SA_inject_0_4V.csv,SA,0.4,3,0,14.95500000000004,skipped: firing_but_fewer_than_6_cycles
+PCB_LIF_source\train-spiking\SA\20261209_194000\20261209_194000_ch2_SA_inject_0_5V.csv,SA,0.5,0,1,14.956999999999994,included
+PCB_LIF_source\train-spiking\SA\20261209_194000\20261209_194000_ch2_SA_inject_0_6V.csv,SA,0.6,0,1,14.954000000000065,included

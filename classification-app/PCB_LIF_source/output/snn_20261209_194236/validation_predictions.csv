@@ -1,0 +1,2 @@
+file,label,bias_V,segment_index,predicted_label,P_PA,P_SA,P_ecoli,P_negative
+PCB_LIF_source\train-spiking\ecoli\20261209_194212\20261209_194212_ch2_ecoli_inject_0_6V.csv,ecoli,0.6,0,ecoli,0.0057179136,0.0057455203,0.98356724,0.0049692877

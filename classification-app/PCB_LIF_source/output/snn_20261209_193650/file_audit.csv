@@ -1,0 +1,16 @@
+file,label,bias_V,n_cycles,segments,duration_s,status
+PCB_LIF_source\train-spiking\ecoli\3-12 ch4 ecoli MPAU inject 0.5V.csv,ecoli,0.5,162,32,304.2970000000005,included
+PCB_LIF_source\train-spiking\ecoli\3-12 ch4 ecoli MPAU inject 0.6V.csv,ecoli,0.6,187,37,315.35100000000057,included
+PCB_LIF_source\train-spiking\ecoli\3-12 ch4 ecoli MPAU inject 0.7V.csv,ecoli,0.7,203,40,322.903,included
+PCB_LIF_source\train-spiking\negative\20261209_193647\20261209_193647_ch2_negative_inject_0_4V.csv,negative,0.4,0,1,14.958000000000029,included
+PCB_LIF_source\train-spiking\negative\20261209_193647\20261209_193647_ch2_negative_inject_0_5V.csv,negative,0.5,3,0,14.954999999999984,skipped: firing_but_fewer_than_6_cycles
+PCB_LIF_source\train-spiking\negative\20261209_193647\20261209_193647_ch2_negative_inject_0_6V.csv,negative,0.6,0,1,14.956999999999994,included
+PCB_LIF_source\train-spiking\negative\3-12 ch4 abiotic MPAU inject 0.5V.csv,negative,0.5,0,25,318.0519999999997,included
+PCB_LIF_source\train-spiking\negative\3-12 ch4 abiotic MPAU inject 0.6V.csv,negative,0.6,0,24,306.54799999999886,included
+PCB_LIF_source\train-spiking\negative\3-12 ch4 abiotic MPAU inject 0.7V.csv,negative,0.7,239,47,316.60100000000057,included
+PCB_LIF_source\train-spiking\PA\3-12 ch2 PA MPAU inject 0.5V.csv,PA,0.5,151,30,314.84999999999945,included
+PCB_LIF_source\train-spiking\PA\3-12 ch2 PA MPAU inject 0.6V.csv,PA,0.6,150,30,303.5970000000002,included
+PCB_LIF_source\train-spiking\PA\3-12 ch2 PA MPAU inject 0.7V.csv,PA,0.7,170,34,325.60400000000027,included
+PCB_LIF_source\train-spiking\SA\3-12 ch2 SA MPAU inject 0.5V.csv,SA,0.5,0,26,330.2560000000003,included
+PCB_LIF_source\train-spiking\SA\3-12 ch2 SA MPAU inject 0.6V.csv,SA,0.6,0,25,321.203,included
+PCB_LIF_source\train-spiking\SA\3-12 ch2 SA MPAU inject 0.7V.csv,SA,0.7,366,73,331.0059999999994,included
