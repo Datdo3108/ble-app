@@ -307,18 +307,23 @@ class TemporalConvLIF(nn.Module):
     """events[B, T, 48] --Conv1d x2--> synaptic current[B, T, hidden]
        context[B, 14]   --Linear----> constant bias drive[B, hidden]
        LIF layer: V <- beta*V + drive + current ; spike if V >= 1 ; soft reset V -= spike
-       readout: Linear( spike_count / T ) -> class logits
+       readout: Linear( spike_count / T ) -> class logits, ONE readout per gate voltage (per_bias=True):
+                the gate voltage (one-hot in the context) picks which readout is used, so a spike pattern is
+                always judged against the training data of the SAME gate voltage (an E. coli spike at 0.5 V is
+                not the same evidence as the same-looking spike at 0.6 V). With per_bias=False all gate voltages
+                share one readout and the voltage only adds a constant drive, which the net can simply ignore.
     """
 
     def __init__(self, n_classes: int, context_dim: int = CONTEXT_DIM, hidden: int = 128,
-                 beta: float = 0.90, channels: int = CHANNELS):
+                 beta: float = 0.90, channels: int = CHANNELS, per_bias: bool = True):
         super().__init__()
         self.beta, self.hidden, self.context_dim, self.channels = beta, hidden, context_dim, channels
+        self.per_bias, self.bias_bins, self.n_classes = per_bias, context_dim - 1, n_classes
         # kernel 5 lets each neuron see ~5 neighbouring time steps (local spike-timing patterns)
         self.temporal = nn.Sequential(nn.Conv1d(channels, 64, 5, padding=2, bias=False), nn.ReLU(),
                                       nn.Conv1d(64, hidden, 5, padding=2, bias=False))
         self.context = nn.Linear(context_dim, hidden)
-        self.readout = nn.Linear(hidden, n_classes)
+        self.readout = nn.Linear(hidden, n_classes * self.bias_bins if per_bias else n_classes)
         nn.init.constant_(self.context.bias, 0.25)   # start near threshold so neurons actually fire
 
     def forward(self, context, events):
@@ -331,7 +336,11 @@ class TemporalConvLIF(nn.Module):
             spikes = SpikeSurrogate.apply(membrane - 1.0)                # threshold = 1.0
             membrane = membrane - spikes.detach()                        # soft reset
             counts = counts + spikes
-        return self.readout(counts / events.shape[1])                    # firing rate -> logits
+        logits = self.readout(counts / events.shape[1])                  # firing rate -> logits
+        if self.per_bias:                                                # pick the readout of this gate voltage
+            logits = logits.view(len(logits), self.bias_bins, self.n_classes)
+            logits = logits[torch.arange(len(logits)), context[:, :self.bias_bins].argmax(1)]
+        return logits
 
 
 # ======================================================================================
@@ -375,12 +384,14 @@ def train(model, ctx_tr, ev_tr, y_tr, ctx_va, ev_va, y_va, epochs, seed, lr=3e-3
 # ======================================================================================
 # 8. Save / load (the checkpoint holds everything the later real-time stage needs)
 # ======================================================================================
-def save_model(model, labels, path: Path, seed: int):
+def save_model(model, labels, path: Path, seed: int, trained_biases=()):
     torch.save({"format_version": 1,
                 "state_dict": model.state_dict(),
                 "labels": list(labels),
                 "model": {"hidden": model.hidden, "beta": model.beta,
-                          "context_dim": model.context_dim, "channels": model.channels},
+                          "context_dim": model.context_dim, "channels": model.channels,
+                          "readout_per_bias": model.per_bias},
+                "trained_biases": [float(b) for b in trained_biases],   # the app refuses other gate voltages
                 "encoder": {"steps": STEPS, "thresholds": [float(x) for x in THRESHOLDS],
                             "bias_bins": 13, "log_duration_ref_s": 30.0},
                 "preprocessing": {"min_prominence_V": MIN_PROM_V, "min_cycles": MIN_CYCLES,
@@ -392,7 +403,8 @@ def load_model(path: Path):
     """Return (model in eval mode, labels). Use this in the future real-time script."""
     ckpt = torch.load(path, map_location="cpu", weights_only=True)
     m = ckpt["model"]
-    model = TemporalConvLIF(len(ckpt["labels"]), m["context_dim"], m["hidden"], m["beta"], m["channels"])
+    model = TemporalConvLIF(len(ckpt["labels"]), m["context_dim"], m["hidden"], m["beta"], m["channels"],
+                            per_bias=m.get("readout_per_bias", False))
     model.load_state_dict(ckpt["state_dict"])
     return model.eval(), ckpt["labels"]
 
@@ -444,7 +456,8 @@ def main():
     model, history = train(model, context[tr], events[tr], y[tr], context[va], events[va], y[va],
                            epochs=args.epochs, seed=args.seed)
     history.to_csv(out_dir / "epoch_history.csv", index=False)
-    save_model(model, labels, out_dir / "model.pt", args.seed)   # final-epoch weights (no best-epoch picking)
+    save_model(model, labels, out_dir / "model.pt", args.seed,   # final-epoch weights (no best-epoch picking)
+               trained_biases=sorted(manifest.loc[tr, "bias_V"].round(2).unique()))
 
     result = {"labels": labels, "n_train": int(tr.sum()), "n_validation": int(va.sum()),
               "epochs": args.epochs, "seed": args.seed, "split": args.split}

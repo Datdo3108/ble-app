@@ -42,6 +42,7 @@ TRAIN_SCRIPT = HERE / "13-train_bacteria_snn.py"
 TRAIN_DATA_DIR = HERE / "PCB_LIF_source" / "train-spiking"     # <class>/<date>/<file>_0_4V.csv, as DATASET_DIR in the script
 TRAIN_OUT_DIR = HERE / "PCB_LIF_source" / "output"             # <run name>/model.pt, as OUTPUT_DIR in the script
 TRAIN_EPOCHS = 160                                             # the script's default
+GATE_TOL_V = 0.05          # max. difference between the measured gate voltage (CH3) and the Vg label of a step
 
 # ---- board protocol (as in the reference app's config.py; marked "confirm" there)  <-- confirm
 AUTO_START_CMD = b"\x02"        # command characteristic: "02: inject current" (main-24h.py)
@@ -92,6 +93,7 @@ class PredictionTab(QWidget):
         self.presenting, self._hidden = False, []
         self.active, self.label_of = [], {}
         self.saved_to_train, self.training, self.new_model, self.proc = False, False, None, None
+        self.gate_problem = ""
         self._build()
         self.load_model()
         self.step_timer = QTimer(self)
@@ -389,7 +391,7 @@ class PredictionTab(QWidget):
         self.steps, self.cur_code, self.duration = steps, cur, duration
         self.rec = [{"t": [], "vd_mV": [], "vg_mV": [], "id": []} for _ in steps]
         self.acq_done, self.t_origin, self.y_range, self.view = False, None, None, "acq"
-        self.saved_to_train = False
+        self.saved_to_train, self.gate_problem = False, ""
         self.learn_text.setText(""); self.train_bar.hide(); self.train_log.hide()
         self.disp_t.clear(); self.disp_v.clear()
         self.c_trace.setData([], []); self.c_cycles.setData([], [])
@@ -455,10 +457,26 @@ class PredictionTab(QWidget):
             return
         folder = self.save_acquisition()
         self.acq_done = True
+        self.gate_problem = self._check_gate()
         self._update_learn_buttons()
-        self.banner.setText("  Data acquisition complete  ")
+        self.banner.setColor("#C62828" if self.gate_problem else "#2E9E6A")
+        self.banner.setText("  Gate voltage does not match  " if self.gate_problem else "  Data acquisition complete  ")
         self._place_banner()
-        self.progress_text.setText(f"Data acquisition complete (saved to {folder}). Press “Start classification”.")
+        self.progress_text.setText(self.gate_problem or
+                                   f"Data acquisition complete (saved to {folder}). Press “Start classification”.")
+
+    def _check_gate(self) -> str:
+        """The gate voltage is an input of the model: compare the measured gate voltage (CH3) of every step with
+        the Vg label that the model will be given. Returns a message, or "" if everything matches."""
+        bad = []
+        for (vg, _), r in zip(self.steps, self.rec):
+            measured = float(np.median(r["vg_mV"])) / 1000.0
+            if abs(measured - vg) > GATE_TOL_V:
+                bad.append(f"step {vg:.1f} V: measured {measured:.3f} V")
+        if not bad:
+            return ""
+        return ("Gate voltage check failed (" + "; ".join(bad) + "). Check the gate DAC codes and the Vg labels – "
+                "the data are kept in data/auto, but they are not classified or saved to the training set.")
 
     def _write_steps(self, folder: Path, name_of) -> list:
         """One CSV per recorded step with the training-file columns; name_of(vg) gives the file name,
@@ -494,6 +512,9 @@ class PredictionTab(QWidget):
     def save_to_training(self):
         """Copy the finished acquisition into <TRAIN_DATA_DIR>/<class>/<time>/ with the training naming."""
         if self.training or self.step_i is not None or not self.acq_done or self.saved_to_train:
+            return
+        if self.gate_problem:
+            self.learn_text.setText(self.gate_problem)
             return
         label = self.class_combo.currentData()
         if not label:                                             # no default: the label must be chosen on purpose
@@ -637,6 +658,9 @@ class PredictionTab(QWidget):
             return
         if not self.acq_done:
             self.progress_text.setText("No complete acquisition yet – press “Auto acquire” first.")
+            return
+        if self.gate_problem:
+            self.progress_text.setText(self.gate_problem)
             return
         traces = [(vg, np.array(r["t"]), np.array(r["vd_mV"]) / 1000.0)      # the model works in volts
                   for (vg, _), r in zip(self.steps, self.rec)]

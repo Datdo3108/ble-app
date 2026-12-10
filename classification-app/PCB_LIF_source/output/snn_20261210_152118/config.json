@@ -1,0 +1,17 @@
+{
+  "labels": [
+    "PA",
+    "SA",
+    "ecoli",
+    "negative"
+  ],
+  "n_train": 236,
+  "n_validation": 67,
+  "epochs": 160,
+  "seed": 20930,
+  "split": "segment",
+  "validation_accuracy": 0.9104477611940298,
+  "validation_balanced_accuracy": 0.8676236044657097,
+  "validation_macro_f1": 0.8659188034188035,
+  "saved_model_reload_check": true
+}

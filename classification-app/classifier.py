@@ -33,13 +33,15 @@ class TemporalConvLIF(nn.Module):
        LIF: V <- beta*V + drive + current ; spike if V >= 1 ; soft reset V -= spike
        readout: Linear(spike_count / T) -> logits.   (Layer names must match the checkpoint.)"""
 
-    def __init__(self, n_classes, context_dim, hidden, beta, channels):
+    def __init__(self, n_classes, context_dim, hidden, beta, channels, per_bias=False):
         super().__init__()
         self.beta = beta
+        self.per_bias, self.bias_bins, self.n_classes = per_bias, context_dim - 1, n_classes
         self.temporal = nn.Sequential(nn.Conv1d(channels, 64, 5, padding=2, bias=False), nn.ReLU(),
                                       nn.Conv1d(64, hidden, 5, padding=2, bias=False))
         self.context = nn.Linear(context_dim, hidden)
-        self.readout = nn.Linear(hidden, n_classes)
+        # per_bias: one readout per gate voltage, chosen by the one-hot gate voltage in the context
+        self.readout = nn.Linear(hidden, n_classes * self.bias_bins if per_bias else n_classes)
 
     def forward(self, context, events):
         current = self.temporal(events.transpose(1, 2)).transpose(1, 2)
@@ -51,7 +53,11 @@ class TemporalConvLIF(nn.Module):
             spikes = (membrane - 1.0 >= 0).to(membrane.dtype)           # threshold = 1.0
             membrane = membrane - spikes                                 # soft reset
             counts = counts + spikes
-        return self.readout(counts / events.shape[1])
+        logits = self.readout(counts / events.shape[1])
+        if self.per_bias:
+            logits = logits.view(len(logits), self.bias_bins, self.n_classes)
+            logits = logits[torch.arange(len(logits)), context[:, :self.bias_bins].argmax(1)]
+        return logits
 
 
 # ---------------------------------------------------------------------------------------- results
@@ -89,7 +95,9 @@ class SNNClassifier:
         self.edge = float(pre["edge_fraction"])
         self.nonfiring_s = float(pre["nonfiring_window_s"])
         self.context_dim, self.channels = int(m["context_dim"]), int(m["channels"])
-        self.net = TemporalConvLIF(len(self.labels), self.context_dim, m["hidden"], m["beta"], self.channels)
+        self.net = TemporalConvLIF(len(self.labels), self.context_dim, m["hidden"], m["beta"], self.channels,
+                                   per_bias=m.get("readout_per_bias", False))
+        self.trained_biases = ck.get("trained_biases") or None     # None = old model file: no check possible
         self.net.load_state_dict(ck["state_dict"])
         self.net.eval()
         if self.channels != 3 * len(self.thresholds) or self.context_dim != self.bias_bins + 1:
@@ -187,6 +195,10 @@ class SNNClassifier:
             steps.append(st)
             if not 0 <= round(bias * 10) < self.bias_bins:
                 st.note = f"bias {bias} V is outside the 0-1.2 V range of the model"
+                continue
+            if self.trained_biases and not any(abs(bias - b) < 0.05 for b in self.trained_biases):
+                st.note = (f"the model was not trained at {bias:.1f} V (trained at "
+                           + ", ".join(f"{b:.1f}" for b in self.trained_biases) + " V)")
                 continue
             try:
                 t, v = self.clean_trace(t, v)
